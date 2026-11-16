@@ -1,6 +1,6 @@
 export const site = {
   name: "remotemac.ai",
-  url: "https://remotemac.ai",
+  url: "https://www.remotemac.ai",
   operator: "CNPS.COM LIMITED",
   email: "hello@remotemac.ai",
   title: "remotemac.ai — Dedicated US Apple Silicon Mac mini rental",
