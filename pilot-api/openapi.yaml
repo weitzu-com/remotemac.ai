@@ -1,0 +1,396 @@
+openapi: 3.1.0
+info:
+  title: remotemac.ai procurement pilot
+  version: 0.1.0
+  description: >-
+    Local demo. The seeded inventory, payment actions, delivery and reset are simulations.
+    Orders hold inventory for 30 minutes and need an interactive buyer to pay. Key credentials can only
+    exercise procurement scopes. Expiration uses UTC and is evaluated on requests that read or change leases.
+    Set REMOTEMAC_DEMO=1 to run the service on IPv4 loopback. REMOTEMAC_API_PORT defaults to 3031.
+    REMOTEMAC_DEMO_DB overrides the durable SQLite database at pilot-api/.state/pilot.sqlite.
+    Browser requests allow http://localhost:3000 and http://127.0.0.1:3000 by default.
+    Set REMOTEMAC_DEMO_ORIGINS to replace that list with comma-separated exact loopback HTTP origins.
+    Allowed browser headers are Authorization, Content-Type, and Idempotency-Key.
+servers:
+  - url: http://127.0.0.1:3031
+security:
+  - BearerToken: []
+paths:
+  /api/pilot/health:
+    get:
+      operationId: checkDemo
+      security: []
+      responses:
+        '200':
+          description: Demo API is running
+  /api/pilot/session:
+    post:
+      operationId: createDemoSession
+      summary: Create a local simulated interactive session
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [role]
+              properties:
+                role: {type: string, enum: [buyer, viewer, operator]}
+                organizationId: {type: string, enum: [demo-acme, demo-orbit], default: demo-acme}
+      responses:
+        '201':
+          description: Interactive credentials returned once
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [token, role, organizationId]
+                properties:
+                  token: {type: string}
+                  role: {type: string}
+                  organizationId: {type: string}
+        default: {$ref: '#/components/responses/Error'}
+  /api/v1/catalog:
+    get:
+      operationId: listCatalog
+      summary: Read demo prices and available physical unit counts by SKU
+      security: [{}, {BearerToken: []}]
+      responses:
+        '200':
+          description: Four regional SKUs
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [demo, items]
+                properties:
+                  demo: {const: true}
+                  items: {type: array, items: {$ref: '#/components/schemas/Sku'}}
+        default: {$ref: '#/components/responses/Error'}
+  /api/v1/quotes:
+    post:
+      operationId: createQuote
+      summary: Lock a proposed price for 15 minutes, without holding inventory
+      description: Requires an interactive buyer or the quotes:write key scope.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [sku, quantity]
+              properties:
+                sku: {type: string, examples: [kr-m6]}
+                quantity: {type: integer, minimum: 1, maximum: 2}
+      responses:
+        '201':
+          description: Quote created
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [quote]
+                properties:
+                  quote: {$ref: '#/components/schemas/Quote'}
+        default: {$ref: '#/components/responses/Error'}
+  /api/v1/orders:
+    get:
+      operationId: listOrders
+      summary: List the latest 100 orders visible to this caller
+      description: An operator sees all organizations. Keys need orders:read.
+      responses:
+        '200':
+          description: Most recent orders, newest first
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [orders]
+                properties:
+                  orders: {type: array, items: {$ref: '#/components/schemas/Order'}}
+        default: {$ref: '#/components/responses/Error'}
+    post:
+      operationId: createOrder
+      summary: Reserve inventory and create a pending payment order
+      description: >-
+        Requires an interactive buyer or the orders:write key scope. The quote is single use.
+        A matching request with the original Idempotency-Key returns the same order with its current state.
+        Reusing that key for a different quote returns 409.
+      parameters:
+        - in: header
+          name: Idempotency-Key
+          required: true
+          schema: {type: string, pattern: '^[a-zA-Z0-9_.-]{1,128}$'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [quoteId]
+              properties:
+                quoteId: {type: string, format: uuid}
+      responses:
+        '200': {$ref: '#/components/responses/OrderResult'}
+        '201': {$ref: '#/components/responses/OrderResult'}
+        default: {$ref: '#/components/responses/Error'}
+  /api/v1/orders/{id}:
+    parameters: [{$ref: '#/components/parameters/Id'}]
+    get:
+      operationId: getOrder
+      summary: Read current order state
+      responses:
+        '200': {$ref: '#/components/responses/OrderResult'}
+        default: {$ref: '#/components/responses/Error'}
+  /api/v1/keys:
+    get:
+      operationId: listKeys
+      summary: List key metadata for an interactive buyer's organization
+      responses:
+        '200':
+          description: Key metadata only
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [keys]
+                properties:
+                  keys: {type: array, items: {$ref: '#/components/schemas/Key'}}
+        default: {$ref: '#/components/responses/Error'}
+    post:
+      operationId: createKey
+      summary: Issue a scoped demo key to an interactive buyer
+      description: A key lasts 30 days. Rotate by creating the replacement and revoking the old key.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: {type: string, minLength: 1, maxLength: 80}
+                scopes:
+                  type: array
+                  minItems: 1
+                  maxItems: 4
+                  items: {$ref: '#/components/schemas/Scope'}
+                  default: ['catalog:read', 'quotes:write', 'orders:write', 'orders:read']
+      responses:
+        '201':
+          description: Key created, plaintext token shown once
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [key, token]
+                properties:
+                  key: {$ref: '#/components/schemas/Key'}
+                  token: {type: string}
+        default: {$ref: '#/components/responses/Error'}
+  /api/v1/keys/{id}:
+    parameters: [{$ref: '#/components/parameters/Id'}]
+    delete:
+      operationId: revokeKey
+      summary: Revoke a key as an interactive buyer
+      responses:
+        '200':
+          description: Revoked key metadata
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [key]
+                properties:
+                  key: {$ref: '#/components/schemas/Key'}
+        default: {$ref: '#/components/responses/Error'}
+  /api/pilot/orders/{id}/pay:
+    parameters: [{$ref: '#/components/parameters/Id'}]
+    post:
+      operationId: simulatePayment
+      summary: Mark an eligible order paid as an interactive buyer
+      responses:
+        '200': {$ref: '#/components/responses/OrderResult'}
+        default: {$ref: '#/components/responses/Error'}
+  /api/pilot/orders/{id}/deliver:
+    parameters: [{$ref: '#/components/parameters/Id'}]
+    post:
+      operationId: simulateDelivery
+      summary: Mark a paid order delivered as an operator
+      responses:
+        '200': {$ref: '#/components/responses/OrderResult'}
+        default: {$ref: '#/components/responses/Error'}
+  /api/pilot/orders/{id}/refund:
+    parameters: [{$ref: '#/components/parameters/Id'}]
+    post:
+      operationId: simulateRefund
+      summary: Mark a paid or delivered order refunded as an operator
+      responses:
+        '200': {$ref: '#/components/responses/OrderResult'}
+        default: {$ref: '#/components/responses/Error'}
+  /api/pilot/inventory:
+    get:
+      operationId: listDemoMachines
+      summary: List unit and allocation state as an operator
+      responses:
+        '200':
+          description: Demo machine inventory
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [machines]
+                properties:
+                  machines: {type: array, items: {$ref: '#/components/schemas/Machine'}}
+        default: {$ref: '#/components/responses/Error'}
+  /api/pilot/machines/{machineId}/reset:
+    parameters:
+      - in: path
+        name: machineId
+        required: true
+        schema: {type: string}
+    post:
+      operationId: simulateMachineReset
+      summary: Return a unit awaiting a simulated reset to availability as an operator
+      responses:
+        '200':
+          description: Demo machine is available again
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [machine]
+                properties:
+                  machine: {$ref: '#/components/schemas/Machine'}
+        default: {$ref: '#/components/responses/Error'}
+  /api/pilot/audit:
+    get:
+      operationId: listDemoAuditEvents
+      summary: Read the latest 100 audit events as an operator
+      responses:
+        '200':
+          description: Audit events contain identifiers only
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [events]
+                properties:
+                  events:
+                    type: array
+                    items:
+                      type: object
+                      required: [at, organizationId, actorId, action, subjectId]
+                      properties:
+                        at: {type: string, format: date-time}
+                        organizationId: {type: string}
+                        actorId: {type: string}
+                        action: {type: string}
+                        subjectId: {type: string}
+        default: {$ref: '#/components/responses/Error'}
+components:
+  securitySchemes:
+    BearerToken: {type: http, scheme: bearer}
+  parameters:
+    Id:
+      in: path
+      name: id
+      required: true
+      schema: {type: string, format: uuid}
+  responses:
+    OrderResult:
+      description: Current order state for caller
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [order]
+            properties:
+              order: {$ref: '#/components/schemas/Order'}
+    Error:
+      description: >-
+        400 invalid input, 401 unauthorized, 403 insufficient role or scope,
+        404 unknown resource, 409 invalid state or unavailable stock, 413 oversize body,
+        415 unsupported content type, 429 rate limit, or 500 internal error.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [error]
+            properties:
+              error:
+                type: object
+                required: [code, message]
+                properties:
+                  code: {type: string}
+                  message: {type: string}
+  schemas:
+    Sku:
+      type: object
+      required: [sku, region, model, memoryGb, storageGb, available, monthlyPriceCents, currency]
+      properties:
+        sku: {type: string}
+        region: {enum: [us, kr]}
+        model: {enum: [M4, M6]}
+        memoryGb: {type: integer}
+        storageGb: {type: integer}
+        available: {type: integer, minimum: 0}
+        monthlyPriceCents: {type: integer, minimum: 1}
+        currency: {const: USD}
+    Quote:
+      type: object
+      required: [id, sku, quantity, totalCents, currency, expiresAt]
+      properties:
+        id: {type: string, format: uuid}
+        sku: {type: string}
+        quantity: {type: integer, minimum: 1, maximum: 2}
+        totalCents: {type: integer, minimum: 1}
+        currency: {const: USD}
+        expiresAt: {type: string, format: date-time}
+    Order:
+      type: object
+      required: [id, sku, quantity, totalCents, currency, organizationId, status, createdAt, expiresAt, checkoutPath]
+      properties:
+        id: {type: string, format: uuid}
+        sku: {type: string}
+        quantity: {type: integer, minimum: 1, maximum: 2}
+        totalCents: {type: integer, minimum: 1}
+        currency: {const: USD}
+        organizationId: {type: string}
+        status: {enum: [pending_payment, paid, delivered, expired, returned, refunded]}
+        createdAt: {type: string, format: date-time}
+        expiresAt: {type: string, format: date-time, description: End of the original payment window}
+        paidAt: {type: [string, 'null'], format: date-time}
+        deliveredAt: {type: [string, 'null'], format: date-time}
+        dueBackAt: {type: [string, 'null'], format: date-time}
+        refundedAt: {type: [string, 'null'], format: date-time}
+        checkoutPath: {type: string, description: Relative path on the dashboard origin}
+        connection:
+          type: object
+          description: Present only for interactive buyers or viewers on delivered orders. Contains simulated access guidance.
+          required: [method, instructions]
+          properties:
+            method: {const: ssh}
+            instructions: {type: string}
+    Scope:
+      type: string
+      enum: ['catalog:read', 'quotes:write', 'orders:write', 'orders:read']
+    Key:
+      type: object
+      required: [id, name, scopes, createdAt, expiresAt, revokedAt]
+      properties:
+        id: {type: string, format: uuid}
+        name: {type: string}
+        scopes: {type: array, items: {$ref: '#/components/schemas/Scope'}}
+        createdAt: {type: string, format: date-time}
+        expiresAt: {type: string, format: date-time}
+        revokedAt: {type: [string, 'null'], format: date-time}
+    Machine:
+      type: object
+      required: [id, sku, state, orderId]
+      properties:
+        id: {type: string}
+        sku: {type: string}
+        state: {enum: [available, reserved, in_use, cleaning]}
+        orderId: {type: [string, 'null'], format: uuid}

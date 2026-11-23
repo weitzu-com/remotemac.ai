@@ -1,6 +1,8 @@
 import { ImageResponse } from "next/og";
 import { site } from "@/lib/site";
 
+export const dynamic = "force-static";
+
 export const alt = site.title;
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
@@ -13,8 +15,8 @@ export default function OpenGraphImage() {
           width: "100%",
           height: "100%",
           display: "flex",
-          background: "#07080b",
-          color: "#f3f1ea",
+          background: "#f7f8f7",
+          color: "#191c1b",
           position: "relative",
         }}
       >
@@ -26,7 +28,7 @@ export default function OpenGraphImage() {
             width: 420,
             height: 420,
             borderRadius: 420,
-            background: "rgba(112, 224, 196, 0.12)",
+            background: "#e4eee8",
           }}
         />
         <div
@@ -45,8 +47,8 @@ export default function OpenGraphImage() {
                 width: 36,
                 height: 36,
                 borderRadius: 10,
-                border: "1px solid rgba(255,255,255,0.18)",
-                background: "#161922",
+                border: "1px solid #d7ded9",
+                background: "#ffffff",
                 display: "flex",
                 justifyContent: "flex-end",
                 padding: 8,
@@ -57,7 +59,7 @@ export default function OpenGraphImage() {
                   width: 8,
                   height: 8,
                   borderRadius: 8,
-                  background: "#70e0c4",
+                  background: "#1b624a",
                 }}
               />
             </div>
@@ -71,11 +73,11 @@ export default function OpenGraphImage() {
               style={{
                 fontSize: 18,
                 letterSpacing: 4,
-                color: "#70e0c4",
+                color: "#1b624a",
                 textTransform: "uppercase",
               }}
             >
-              Pilot · United States · Bare metal
+              Enterprise pilot
             </div>
             <div
               style={{
@@ -85,18 +87,17 @@ export default function OpenGraphImage() {
                 maxWidth: 920,
               }}
             >
-              Dedicated Apple Silicon Mac mini rental.
+              Dedicated Mac mini for development teams.
             </div>
             <div
               style={{
                 fontSize: 24,
-                color: "#a7abb6",
+                color: "#525b56",
                 maxWidth: 760,
                 lineHeight: 1.4,
               }}
             >
-              Exclusive machines in the United States — not shared, not
-              virtualized.
+              Apple silicon for macOS development agents, builds and tests.
             </div>
           </div>
 
@@ -105,13 +106,12 @@ export default function OpenGraphImage() {
               display: "flex",
               gap: 28,
               fontSize: 18,
-              color: "#a7abb6",
+              color: "#525b56",
             }}
           >
             <span>Apple Silicon</span>
             <span>Bare metal</span>
-            <span>US-hosted</span>
-            <span>24h minimum</span>
+            <span>US and Korea pilot plans</span>
           </div>
         </div>
       </div>

@@ -1,76 +1,38 @@
 export function MacMini({ className }: { className?: string }) {
   return (
-    <svg
-      viewBox="0 0 360 300"
-      className={className}
-      role="img"
-      aria-label="Dedicated Apple Silicon Mac mini"
-    >
+    <svg viewBox="0 0 460 275" className={className} aria-hidden="true">
       <defs>
-        <linearGradient id="chassis-top" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0%" stopColor="#3a3f4c" />
-          <stop offset="42%" stopColor="#1c2028" />
-          <stop offset="100%" stopColor="#12151c" />
+        <linearGradient id="rm-chassis-top" x1="0" y1="0" x2="1" y2="1">
+          <stop stopColor="#fbfbfc" />
+          <stop offset=".42" stopColor="#e2e6e9" />
+          <stop offset="1" stopColor="#b5bdc3" />
         </linearGradient>
-        <linearGradient id="chassis-front" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor="#232731" />
-          <stop offset="100%" stopColor="#0c0e12" />
+        <linearGradient id="rm-chassis-front" x1="0" y1="0" x2="0" y2="1">
+          <stop stopColor="#adb5bd" />
+          <stop offset=".22" stopColor="#d1d4d8" />
+          <stop offset="1" stopColor="#8e969e" />
         </linearGradient>
-        <linearGradient id="edge" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor="#ffffff" stopOpacity="0.22" />
-          <stop offset="100%" stopColor="#ffffff" stopOpacity="0" />
+        <linearGradient id="rm-chassis-side" x1="0" y1="0" x2="0" y2="1">
+          <stop stopColor="#aab4bc" />
+          <stop offset="1" stopColor="#737f89" />
         </linearGradient>
-        <radialGradient id="under-glow" cx="50%" cy="50%" r="50%">
-          <stop offset="0%" stopColor="#70e0c4" stopOpacity="0.38" />
-          <stop offset="70%" stopColor="#70e0c4" stopOpacity="0.08" />
-          <stop offset="100%" stopColor="#70e0c4" stopOpacity="0" />
+        <radialGradient id="rm-hardware-shadow">
+          <stop stopColor="#142630" stopOpacity=".29" />
+          <stop offset="1" stopColor="#142630" stopOpacity="0" />
         </radialGradient>
       </defs>
-
-      <ellipse cx="180" cy="262" rx="132" ry="26" fill="url(#under-glow)" />
-      <ellipse cx="180" cy="258" rx="108" ry="12" fill="#000" opacity="0.55" />
-
-      <rect
-        x="68"
-        y="38"
-        width="224"
-        height="196"
-        rx="38"
-        fill="url(#chassis-top)"
-        stroke="#4a5160"
-        strokeWidth="1.2"
-      />
-      <rect
-        x="76"
-        y="46"
-        width="208"
-        height="180"
-        rx="32"
-        fill="none"
-        stroke="url(#edge)"
-        strokeWidth="1"
-      />
-      <path
-        d="M92 54h136"
-        stroke="#ffffff"
-        strokeOpacity="0.12"
-        strokeWidth="6"
-        strokeLinecap="round"
-      />
-
-      <path
-        d="M68 198h224c0 18-16 36-38 36H106c-22 0-38-18-38-36z"
-        fill="url(#chassis-front)"
-      />
-      <path
-        d="M80 198h200"
-        stroke="#ffffff"
-        strokeOpacity="0.08"
-        strokeWidth="1"
-      />
-
-      <circle cx="262" cy="216" r="5.5" fill="#70e0c4" className="led" />
-      <circle cx="262" cy="216" r="11" fill="#70e0c4" opacity="0.22" />
+      <ellipse cx="230" cy="245" rx="213" ry="24" fill="url(#rm-hardware-shadow)" />
+      <path d="M55 141 192 70q15-7 30-3l150 38v57l-146 75q-13 7-29 3L63 205q-15-4-15-17v-34q0-8 7-13z" fill="#485760" opacity=".32" />
+      <path d="m224 185 178-79v49q0 10-10 16l-161 78-15-11z" fill="url(#rm-chassis-side)" stroke="#7f8b94" />
+      <path d="m62 145 167 41v61q-6 2-16 0L61 207q-13-4-13-17v-32q0-11 14-13z" fill="url(#rm-chassis-front)" stroke="#919da5" />
+      <path d="m57 140 155-80q12-6 25-3l151 38q11 3 13 10 1 5-8 10l-158 76q-12 6-27 2L60 154q-13-4-3-14z" fill="url(#rm-chassis-top)" stroke="#a9b3ba" />
+      <path d="m61 142 152-78q12-6 24-3l149 38" fill="none" stroke="white" strokeOpacity=".85" />
+      <path d="m75 168 126 33" fill="none" stroke="white" strokeOpacity=".35" />
+      <g fill="#4c575e" stroke="#738089">
+        <rect x="77" y="176" width="20" height="7" rx="3" transform="rotate(15 77 176)" />
+        <rect x="106" y="184" width="20" height="7" rx="3" transform="rotate(15 106 184)" />
+      </g>
+      <circle cx="191" cy="219" r="3.5" fill="#edfff8" />
     </svg>
   );
 }

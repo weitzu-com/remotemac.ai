@@ -1,0 +1,30 @@
+Options -Indexes -MultiViews
+DirectoryIndex index.html
+ErrorDocument 404 /404.html
+
+# Next.js exports these metadata images without filename extensions.
+<FilesMatch "^(apple-icon|opengraph-image)$">
+  ForceType image/png
+</FilesMatch>
+
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+  # Keep preview hosts accessible before the production DNS cutover.
+  RewriteCond %{HTTP_HOST} ^(www\.)?remotemac\.ai(:[0-9]+)?$ [NC]
+  RewriteCond %{HTTPS} !=on [OR]
+  RewriteCond %{HTTP_HOST} ^remotemac\.ai(:[0-9]+)?$ [NC]
+  RewriteRule ^ https://www.remotemac.ai%{REQUEST_URI} [R=308,L,NE]
+
+  # Map the clean routes to pages emitted by Next's static export.
+  RewriteCond %{REQUEST_FILENAME} !-f
+  RewriteCond %{DOCUMENT_ROOT}/$1.html -f
+  RewriteRule ^([a-z][a-z0-9-]*)/?$ $1.html [L]
+</IfModule>
+
+<IfModule mod_headers.c>
+  Header set Cache-Control "public, max-age=0, must-revalidate"
+  <IfModule mod_setenvif.c>
+    SetEnvIf Request_URI "^/_next/static/" immutable_asset
+    Header set Cache-Control "public, max-age=31536000, immutable" env=immutable_asset
+  </IfModule>
+</IfModule>
