@@ -51,6 +51,7 @@ export function useCopy() {
 const primaryNav = [
   ["/pricing", ["Machines", "机器", "Mac 구성"]],
   ["/regions", ["Regions", "地区", "리전"]],
+  ["/membership", ["Membership", "会员", "멤버십"]],
   ["/enterprise", ["Enterprise", "企业", "기업"]],
   ["/docs", ["Developers", "开发者", "개발자"]],
 ] satisfies [string, Copy][];

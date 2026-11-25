@@ -18,6 +18,7 @@ PAGES = {
     "/": "Dedicated Mac mini for development teams",
     "/pricing": "Machines and pricing",
     "/regions": "Regions",
+    "/membership": "Membership",
     "/docs": "Purchasing API",
 }
 MISSING = "/does-not-exist-hostinger-release-check"

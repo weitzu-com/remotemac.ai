@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 
 const token = process.env.REMOTEMAC_AGENT_KEY;
 const sku = process.argv[2];
-if (!token?.startsWith('rmk_demo_') || !/^(us|kr)-m[46]$/.test(sku ?? '')) {
+if (!token?.startsWith('rmk_demo_') || !/^(us|kr|my|sg|vn|ae)-m[46]$/.test(sku ?? '')) {
   console.error('Set REMOTEMAC_AGENT_KEY to a demo key and pass a SKU, for example kr-m6.');
   process.exit(1);
 }
@@ -20,7 +20,9 @@ async function call(path, { method = 'GET', body, idempotencyKey } = {}) {
 
 try {
   const { items } = await call('/api/v1/catalog');
-  if (!items.find(item => item.sku === sku)?.available) throw new Error('No test inventory available for this SKU.');
+  const item = items.find(item => item.sku === sku);
+  if (item?.monthlyPriceCents === null) throw new Error('This region is planned and priced by quote. Contact the pilot team.');
+  if (!item?.available) throw new Error('No test inventory available for this SKU.');
   const { quote } = await call('/api/v1/quotes', { method: 'POST', body: { sku, quantity: 1 } });
   const { order } = await call('/api/v1/orders', {
     method: 'POST', body: { quoteId: quote.id }, idempotencyKey: randomUUID(),

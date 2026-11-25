@@ -14,7 +14,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
       changeFrequency: "monthly",
       priority: 1,
     },
-    ...["pricing", "regions", "enterprise", "workloads", "security", "faq", "docs", "status"].map(
+    ...["pricing", "regions", "membership", "enterprise", "workloads", "security", "faq", "docs", "status"].map(
       (page) => ({ url: `${site.url}/${page}` }),
     ),
   ];

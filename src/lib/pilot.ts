@@ -1,5 +1,10 @@
-export type Role = "buyer" | "viewer" | "operator";
-export type Region = "us" | "kr";
+export const sessionRoles = ["buyer", "viewer", "operator", "host", "renter", "staff", "partner"] as const;
+export type Role = (typeof sessionRoles)[number];
+export type MemberRole = "host" | "renter" | "staff" | "partner";
+export const regions = ["us", "kr", "my", "sg", "vn", "ae"] as const;
+export type Region = (typeof regions)[number];
+// Site acceptance is recorded for no region yet. These four also have no published price or demo stock.
+export const plannedRegions: readonly Region[] = ["my", "sg", "vn", "ae"];
 export type Locale = "en" | "zh-CN" | "ko";
 
 export interface PilotSession {
@@ -14,9 +19,59 @@ export interface MachineSku {
   model: "M4" | "M6";
   memoryGb: number;
   storageGb: number;
+  status: "pilot" | "planned";
   available: number;
-  monthlyPriceCents: number;
+  /** Null while the region is planned: the price is quoted on request. */
+  monthlyPriceCents: number | null;
   currency: "USD";
+}
+
+export interface Member {
+  id: string;
+  organizationId: string;
+  role: MemberRole;
+  displayName: string;
+  tier: string;
+  verified: boolean;
+  rating: { count: number; average: number | null };
+}
+
+export interface Listing {
+  id: string;
+  hostMemberId: string;
+  hostName: string;
+  hostTier: string;
+  region: Region;
+  model: "M4" | "M6";
+  quantity: number;
+  availableQuantity: number;
+  monthlyPriceCents: number | null;
+  status: "pending_review" | "approved" | "rejected";
+}
+
+export interface Booking {
+  id: string;
+  listingId: string;
+  region: Region;
+  model: "M4" | "M6";
+  renterMemberId: string;
+  hostMemberId: string;
+  partnerMemberId: string | null;
+  months: number;
+  rentCents: number;
+  depositCents: number;
+  depositStatus: "not_held" | "held" | "released";
+  status: "requested" | "accepted" | "paid" | "delivered" | "cancelled";
+  reviews: { authorMemberId: string; subjectMemberId: string; rating: number; comment: string }[];
+}
+
+export interface Settlement {
+  id: string;
+  bookingId: string;
+  kind: "platform_fee" | "host_payout" | "partner_share";
+  memberId: string | null;
+  amountCents: number;
+  dueAt: string;
 }
 
 export interface Quote {
@@ -55,6 +110,9 @@ export interface DemoAuditEvent {
   subjectId: string;
 }
 
+const locales: Locale[] = ["en", "zh-CN", "ko"];
+export const requestQuote = ["Request quote", "询价", "견적 문의"] as const;
+
 export const buyingScopes = ["catalog:read", "quotes:write", "orders:write", "orders:read"] as const;
 
 export interface PurchasingKey {
@@ -90,7 +148,9 @@ export function pilotEnabled() {
   );
 }
 
-export function money(cents: number, locale: Locale) {
+export function money(cents: number | null | undefined, locale: Locale) {
+  // A missing price means "quote on request", never a zero or NaN amount.
+  if (typeof cents !== "number" || !Number.isFinite(cents)) return requestQuote[locales.indexOf(locale)] ?? requestQuote[0];
   return new Intl.NumberFormat(locale, {
     style: "currency",
     currency: "USD",
@@ -147,7 +207,7 @@ export const storedSession = {
       const raw = sessionStorage.getItem("remotemac.demo.session");
       if (!raw) return null;
       const value = JSON.parse(raw) as PilotSession;
-      return ["buyer", "viewer", "operator"].includes(value.role) && typeof value.token === "string"
+      return (sessionRoles as readonly string[]).includes(value.role) && typeof value.token === "string"
         && typeof value.organizationId === "string" ? value : null;
     } catch {
       return null;

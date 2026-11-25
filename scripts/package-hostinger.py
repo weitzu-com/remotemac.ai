@@ -16,7 +16,7 @@ from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 SOURCE = Path(__file__).resolve().parents[1]
 SITE = "https://www.remotemac.ai"
-PUBLIC_PAGES = ("pricing", "regions", "enterprise", "workloads", "security", "faq", "docs", "status")
+PUBLIC_PAGES = ("pricing", "regions", "membership", "enterprise", "workloads", "security", "faq", "docs", "status")
 PRIVATE_PAGES = ("console", "checkout")
 EXTENSIONLESS_IMAGES = {"apple-icon", "opengraph-image"}
 REQUIRED = (".htaccess", "index.html", "robots.txt", "sitemap.xml", "404.html", *EXTENSIONLESS_IMAGES)

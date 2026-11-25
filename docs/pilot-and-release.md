@@ -14,9 +14,13 @@ REMOTEMAC_DEMO=1 node --env-file-if-exists=.env pilot-api/server.mjs
 NEXT_PUBLIC_PILOT_API_ORIGIN=http://127.0.0.1:3031 npm run dev -- --hostname 127.0.0.1
 ```
 
+The catalog lists six regions. The United States and South Korea have simulated prices and stock. Malaysia, Singapore, Vietnam, and the United Arab Emirates are planned: the site shows them as planned with pricing by quote, and the API returns no price or stock for them.
+
 Open [the local console](http://127.0.0.1:3000/console). Choose the buyer role, create a scoped key in the console, and run the [agent ordering example](../pilot-api/README.md#try-the-workflow). The script prints a checkout path for the buyer. Use the same demo organization to open that link. Confirm simulated payment, switch to the operator role and mark the machine delivered. Switch back to the buyer and check the order and connection instructions. The role selector represents simulated users.
 
-Run `npm run lint`, `npm run build`, and `node --test pilot-api/pilot.test.mjs`. The [OpenAPI contract](../pilot-api/openapi.yaml) covers the demo and its errors. Keep real credentials outside this repository. The demo API binds to loopback and only accepts exact loopback browser origins. The public build requires `NEXT_PUBLIC_PILOT_API_ORIGIN` to be unset, including in any local Next.js environment files.
+The console also offers the four member roles: host, renter, staff, and partner. A renter buys as a buyer does and staff operate as an operator does. To try membership, register a host and a renter, verify both as staff, list a machine as the host, approve it as staff, book and pay as the renter, and deliver as staff. The host and a certified partner then see their settlement records. The [membership section of the API guide](../pilot-api/README.md#membership-demo) lists each request.
+
+Run `npm run lint`, `npm run build -- --webpack`, and `node --test pilot-api/pilot.test.mjs`. The [OpenAPI contract](../pilot-api/openapi.yaml) covers the demo and its errors. Keep real credentials outside this repository. The demo API binds to loopback and only accepts exact loopback browser origins. The public build requires `NEXT_PUBLIC_PILOT_API_ORIGIN` to be unset, including in any local Next.js environment files.
 
 ## Production acceptance
 
@@ -40,9 +44,10 @@ Use this instruction for each content pass in the repository:
 | --- | --- |
 | Product and configuration | Device inventory and SKU catalog. Demo data is defined by the local pilot store; operators validate real devices before they appear in a production catalog. |
 | Rates and terms | An approved commercial schedule, signed contract terms and local tax treatment. Record price currency, term, effective date, refund conditions and version. |
-| Regions and status | Operations' site acceptance record and measured monitoring. Report verified location and observed service status. Describe site or machine readiness as planned until verified. |
+| Regions and status | Operations' site acceptance record and measured monitoring. Report verified location and observed service status. Describe site or machine readiness as planned until verified. Malaysia, Singapore, Vietnam, and the United Arab Emirates have no acceptance record: keep them marked planned with pricing by quote, and publish no rent or stock figure for them. |
+| Membership terms | The signed host, renter, and partner agreements. The platform fee, partner share, deposit, settlement cycle, cancellation terms, delivery remedies, and Superhost thresholds are unconfirmed. Label any figure as demo data with the contract prevailing until the business owner approves it. |
 | Eligibility and privacy | Applicable [Apple license](https://www.apple.com/legal/sla/) and approved seller and privacy policies. Review customer workloads, data flows and actual retention. |
-| Product copy and navigation | `src/components/marketing.tsx`, `src/components/site-shell.tsx` and `src/lib/locale.ts`. Confirm all three locales refer to the same price, workload and ordering rules. |
+| Product copy and navigation | `src/components/marketing.tsx`, `src/components/membership.tsx`, `src/components/site-shell.tsx` and `src/lib/locale.ts`. Confirm all three locales refer to the same price, workload and ordering rules. |
 | API copy | The OpenAPI contract and working sample. Verify a human-pays order, an expired hold and a key revocation when changed API docs affect them. |
 
 Review price and legal changes with the owners above. Preview desktop and mobile, follow links, and check CTA and screen-reader labels in all locales. The release owner approves the final version for publishing. Keep the approved revision and the prior archive for rollback. An agent that drafts copy needs code and approved facts, without production publication credentials.

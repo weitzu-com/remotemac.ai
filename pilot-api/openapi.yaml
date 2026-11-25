@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: remotemac.ai procurement pilot
-  version: 0.1.0
+  version: 0.2.0
   description: >-
     Local demo. The seeded inventory, payment actions, delivery and reset are simulations.
     Orders hold inventory for 30 minutes and need an interactive buyer to pay. Key credentials can only
@@ -11,6 +11,10 @@ info:
     Browser requests allow http://localhost:3000 and http://127.0.0.1:3000 by default.
     Set REMOTEMAC_DEMO_ORIGINS to replace that list with comma-separated exact loopback HTTP origins.
     Allowed browser headers are Authorization, Content-Type, and Idempotency-Key.
+    Regions us and kr carry simulated prices and stock. Regions my, sg, vn and ae are planned: their SKUs
+    have status planned, no stock and a null monthlyPriceCents, and a quote request returns 409 quote_required.
+    The membership routes (members, listings, bookings, settlements) are an additive demo for interactive
+    sessions. Their fee rate, deposit and settlement delay are demo data; a signed contract sets real terms.
 servers:
   - url: http://127.0.0.1:3031
 security:
@@ -36,7 +40,12 @@ paths:
               type: object
               required: [role]
               properties:
-                role: {type: string, enum: [buyer, viewer, operator]}
+                role:
+                  type: string
+                  enum: [buyer, viewer, operator, host, renter, staff, partner]
+                  description: >-
+                    renter has the buyer's permissions and staff has the operator's. host and partner
+                    are members without purchasing rights.
                 organizationId: {type: string, enum: [demo-acme, demo-orbit], default: demo-acme}
       responses:
         '201':
@@ -54,11 +63,11 @@ paths:
   /api/v1/catalog:
     get:
       operationId: listCatalog
-      summary: Read demo prices and available physical unit counts by SKU
+      summary: Read demo prices, region status and available physical unit counts by SKU
       security: [{}, {BearerToken: []}]
       responses:
         '200':
-          description: Four regional SKUs
+          description: Twelve regional SKUs, two models in each of six regions
           content:
             application/json:
               schema:
@@ -72,7 +81,9 @@ paths:
     post:
       operationId: createQuote
       summary: Lock a proposed price for 15 minutes, without holding inventory
-      description: Requires an interactive buyer or the quotes:write key scope.
+      description: >-
+        Requires an interactive buyer or renter, or the quotes:write key scope.
+        A SKU in a planned region has no price and returns 409 quote_required.
       requestBody:
         required: true
         content:
@@ -81,7 +92,7 @@ paths:
               type: object
               required: [sku, quantity]
               properties:
-                sku: {type: string, examples: [kr-m6]}
+                sku: {type: string, examples: [kr-m6], description: 'Region code and model, for example us-m4 or sg-m6'}
                 quantity: {type: integer, minimum: 1, maximum: 2}
       responses:
         '201':
@@ -289,6 +300,272 @@ paths:
                         action: {type: string}
                         subjectId: {type: string}
         default: {$ref: '#/components/responses/Error'}
+  /api/v1/membership/terms:
+    get:
+      operationId: readDemoMembershipTerms
+      summary: Read the simulated fee, deposit and settlement figures used by the membership demo
+      security: []
+      responses:
+        '200':
+          description: Demo figures. binding is always false; the signed contract prevails.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [terms]
+                properties:
+                  terms:
+                    type: object
+                    required: [demo, binding, notice, currency, platformFeeBps, partnerShareBps, depositMonths, settlementDelayDays, tiers]
+                    properties:
+                      demo: {const: true}
+                      binding: {const: false}
+                      notice: {type: string}
+                      currency: {const: USD}
+                      platformFeeBps: {type: integer}
+                      partnerShareBps: {type: integer}
+                      depositMonths: {type: integer}
+                      settlementDelayDays: {type: integer}
+                      tiers: {type: object, additionalProperties: {type: array, items: {type: string}}}
+  /api/v1/members:
+    get:
+      operationId: readOwnMember
+      summary: Read the member profile for this session's organization and role
+      description: Interactive sessions only. buyer maps to renter and operator maps to staff. A viewer or key gets 403.
+      responses:
+        '200':
+          description: The member, or null before registration
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [member]
+                properties:
+                  member: {oneOf: [{$ref: '#/components/schemas/Member'}, {type: 'null'}]}
+        default: {$ref: '#/components/responses/Error'}
+    post:
+      operationId: registerMember
+      summary: Register one member profile per organization and role
+      description: >-
+        Starts at the entry tier (guest, new_host or applicant) and unverified. Staff is internal and starts verified.
+        Repeating the request returns the existing member with 200.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [displayName]
+              properties:
+                displayName: {type: string, minLength: 1, maxLength: 80}
+      responses:
+        '200': {$ref: '#/components/responses/MemberResult'}
+        '201': {$ref: '#/components/responses/MemberResult'}
+        default: {$ref: '#/components/responses/Error'}
+  /api/pilot/members:
+    get:
+      operationId: listMembers
+      summary: List members across organizations as staff
+      responses:
+        '200':
+          description: Up to 200 members
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [members]
+                properties:
+                  members: {type: array, items: {$ref: '#/components/schemas/Member'}}
+        default: {$ref: '#/components/responses/Error'}
+  /api/pilot/members/{id}/verify:
+    parameters: [{$ref: '#/components/parameters/Id'}]
+    post:
+      operationId: verifyMember
+      summary: Simulate identity verification or a tier change as staff
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                tier: {type: string, description: A verified tier for the member's role. Defaults to the first verified tier.}
+      responses:
+        '200': {$ref: '#/components/responses/MemberResult'}
+        default: {$ref: '#/components/responses/Error'}
+  /api/v1/listings:
+    get:
+      operationId: listListings
+      summary: List host machines visible to this session
+      description: A host sees their own listings, staff see all, and renters and partners see approved listings.
+      responses:
+        '200':
+          description: Latest 100 listings
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [demo, listings]
+                properties:
+                  demo: {const: true}
+                  listings: {type: array, items: {$ref: '#/components/schemas/Listing'}}
+        default: {$ref: '#/components/responses/Error'}
+    post:
+      operationId: createListing
+      summary: Submit a machine for staff review as a registered host
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [region, model]
+              properties:
+                region: {$ref: '#/components/schemas/Region'}
+                model: {enum: [M4, M6]}
+                quantity: {type: integer, minimum: 1, maximum: 20, default: 1}
+                monthlyPriceCents: {type: [integer, 'null'], minimum: 1, default: null}
+      responses:
+        '201':
+          description: Listing awaiting review
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [listing]
+                properties:
+                  listing: {$ref: '#/components/schemas/Listing'}
+        default: {$ref: '#/components/responses/Error'}
+  /api/pilot/listings/{id}/review:
+    parameters: [{$ref: '#/components/parameters/Id'}]
+    post:
+      operationId: reviewListing
+      summary: Approve or reject a pending listing as staff
+      description: Approval needs a verified host and otherwise returns 409 host_unverified.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [decision]
+              properties:
+                decision: {enum: [approve, reject]}
+      responses:
+        '200':
+          description: Reviewed listing
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [listing]
+                properties:
+                  listing: {$ref: '#/components/schemas/Listing'}
+        default: {$ref: '#/components/responses/Error'}
+  /api/v1/bookings:
+    get:
+      operationId: listBookings
+      summary: List bookings this member takes part in
+      description: Renters, hosts and partners see only their own bookings. Staff see all.
+      responses:
+        '200':
+          description: Latest 100 bookings
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [demo, bookings]
+                properties:
+                  demo: {const: true}
+                  bookings: {type: array, items: {$ref: '#/components/schemas/Booking'}}
+        default: {$ref: '#/components/responses/Error'}
+    post:
+      operationId: createBooking
+      summary: Request an approved listing as a registered renter
+      description: A listing without a price returns 409 quote_required. A fully booked listing returns 409 out_of_stock.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [listingId]
+              properties:
+                listingId: {type: string, format: uuid}
+                months: {type: integer, minimum: 1, maximum: 12, default: 1}
+      responses:
+        '201': {$ref: '#/components/responses/BookingResult'}
+        default: {$ref: '#/components/responses/Error'}
+  /api/v1/bookings/{id}/{action}:
+    parameters:
+      - {$ref: '#/components/parameters/Id'}
+      - in: path
+        name: action
+        required: true
+        schema: {enum: [accept, pay, cancel]}
+    post:
+      operationId: changeBooking
+      summary: Accept as the host, simulate payment as the renter, or cancel before delivery
+      description: >-
+        accept moves requested to accepted. pay moves accepted to paid, places the simulated deposit hold, and needs a
+        verified renter (409 verification_required). cancel is open to the renter, the host and staff until delivery.
+      responses:
+        '200': {$ref: '#/components/responses/BookingResult'}
+        default: {$ref: '#/components/responses/Error'}
+  /api/pilot/bookings/{id}/deliver:
+    parameters: [{$ref: '#/components/parameters/Id'}]
+    post:
+      operationId: simulateBookingDelivery
+      summary: Mark a paid booking delivered as staff and record its settlement
+      description: >-
+        Records a platform fee and a host payout, plus a partner share when a certified partner is named.
+        The share is taken from the platform fee. All amounts use the demo terms.
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                partnerMemberId: {type: [string, 'null'], format: uuid}
+      responses:
+        '200': {$ref: '#/components/responses/BookingResult'}
+        default: {$ref: '#/components/responses/Error'}
+  /api/v1/bookings/{id}/reviews:
+    parameters: [{$ref: '#/components/parameters/Id'}]
+    post:
+      operationId: createBookingReview
+      summary: Rate the other party after delivery as the renter or the host
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [rating]
+              properties:
+                rating: {type: integer, minimum: 1, maximum: 5}
+                comment: {type: string, maxLength: 500}
+      responses:
+        '201': {$ref: '#/components/responses/BookingResult'}
+        default: {$ref: '#/components/responses/Error'}
+  /api/v1/settlements:
+    get:
+      operationId: listSettlements
+      summary: Read demo settlement records
+      description: A host sees their payouts, a partner sees their shares, and staff see all. Renters get 403.
+      responses:
+        '200':
+          description: Latest 200 records
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [demo, settlements]
+                properties:
+                  demo: {const: true}
+                  settlements: {type: array, items: {$ref: '#/components/schemas/Settlement'}}
+        default: {$ref: '#/components/responses/Error'}
 components:
   securitySchemes:
     BearerToken: {type: http, scheme: bearer}
@@ -308,6 +585,24 @@ components:
             required: [order]
             properties:
               order: {$ref: '#/components/schemas/Order'}
+    MemberResult:
+      description: Member profile
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [member]
+            properties:
+              member: {$ref: '#/components/schemas/Member'}
+    BookingResult:
+      description: Current booking state for caller
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [booking]
+            properties:
+              booking: {$ref: '#/components/schemas/Booking'}
     Error:
       description: >-
         400 invalid input, 401 unauthorized, 403 insufficient role or scope,
@@ -328,16 +623,111 @@ components:
   schemas:
     Sku:
       type: object
-      required: [sku, region, model, memoryGb, storageGb, available, monthlyPriceCents, currency]
+      required: [sku, region, model, status, memoryGb, storageGb, available, monthlyPriceCents, currency]
       properties:
         sku: {type: string}
-        region: {enum: [us, kr]}
+        region: {$ref: '#/components/schemas/Region'}
         model: {enum: [M4, M6]}
+        status:
+          enum: [pilot, planned]
+          description: planned means site acceptance is not complete. Such a SKU has no price and no stock.
         memoryGb: {type: integer}
         storageGb: {type: integer}
         available: {type: integer, minimum: 0}
-        monthlyPriceCents: {type: integer, minimum: 1}
+        monthlyPriceCents:
+          type: [integer, 'null']
+          minimum: 1
+          description: Null when the price is quoted on request.
         currency: {const: USD}
+    Region:
+      enum: [us, kr, my, sg, vn, ae]
+      description: United States, South Korea, Malaysia, Singapore, Vietnam, United Arab Emirates.
+    Member:
+      type: object
+      required: [id, organizationId, role, displayName, tier, verified, verifiedAt, createdAt, rating]
+      properties:
+        id: {type: string, format: uuid}
+        organizationId: {type: string}
+        role: {enum: [host, renter, staff, partner]}
+        displayName: {type: string}
+        tier:
+          enum: [guest, verified, enterprise, new_host, verified_host, superhost, applicant, certified_partner, strategic_partner, internal]
+        verified: {type: boolean}
+        verifiedAt: {type: [string, 'null'], format: date-time}
+        createdAt: {type: string, format: date-time}
+        rating:
+          type: object
+          required: [count, average]
+          properties:
+            count: {type: integer, minimum: 0}
+            average: {type: [number, 'null']}
+    Listing:
+      type: object
+      required: [id, hostMemberId, hostName, hostTier, region, model, quantity, availableQuantity, monthlyPriceCents, currency, status, createdAt, reviewedAt, demo]
+      properties:
+        id: {type: string, format: uuid}
+        hostMemberId: {type: string, format: uuid}
+        hostName: {type: string}
+        hostTier: {type: string}
+        region: {$ref: '#/components/schemas/Region'}
+        model: {enum: [M4, M6]}
+        quantity: {type: integer, minimum: 1, maximum: 20}
+        availableQuantity: {type: integer, minimum: 0}
+        monthlyPriceCents: {type: [integer, 'null'], minimum: 1, description: Demo asking price. Null means quote on request.}
+        currency: {const: USD}
+        status: {enum: [pending_review, approved, rejected]}
+        createdAt: {type: string, format: date-time}
+        reviewedAt: {type: [string, 'null'], format: date-time}
+        demo: {const: true}
+    Booking:
+      type: object
+      required: [id, listingId, region, model, renterMemberId, hostMemberId, partnerMemberId, months, rentCents, depositCents, depositStatus, currency, status, createdAt, reviews, demo]
+      properties:
+        id: {type: string, format: uuid}
+        listingId: {type: string, format: uuid}
+        region: {$ref: '#/components/schemas/Region'}
+        model: {enum: [M4, M6]}
+        renterMemberId: {type: string, format: uuid}
+        hostMemberId: {type: string, format: uuid}
+        partnerMemberId: {type: [string, 'null'], format: uuid}
+        months: {type: integer, minimum: 1, maximum: 12}
+        rentCents: {type: integer, minimum: 1}
+        depositCents: {type: integer, minimum: 0, description: Simulated pre-authorization. Demo data.}
+        depositStatus: {enum: [not_held, held, released]}
+        currency: {const: USD}
+        status: {enum: [requested, accepted, paid, delivered, cancelled]}
+        createdAt: {type: string, format: date-time}
+        acceptedAt: {type: [string, 'null'], format: date-time}
+        paidAt: {type: [string, 'null'], format: date-time}
+        deliveredAt: {type: [string, 'null'], format: date-time}
+        cancelledAt: {type: [string, 'null'], format: date-time}
+        reviews:
+          type: array
+          description: Both reviews appear together once renter and host have each written one. Before that an author sees only their own.
+          items:
+            type: object
+            required: [authorMemberId, subjectMemberId, rating, comment, createdAt]
+            properties:
+              authorMemberId: {type: string, format: uuid}
+              subjectMemberId: {type: string, format: uuid}
+              rating: {type: integer, minimum: 1, maximum: 5}
+              comment: {type: string}
+              createdAt: {type: string, format: date-time}
+        demo: {const: true}
+    Settlement:
+      type: object
+      required: [id, bookingId, kind, memberId, amountCents, currency, dueAt, createdAt, status, demo]
+      properties:
+        id: {type: string, format: uuid}
+        bookingId: {type: string, format: uuid}
+        kind: {enum: [platform_fee, host_payout, partner_share]}
+        memberId: {type: [string, 'null'], format: uuid, description: Payee. Null for the platform fee.}
+        amountCents: {type: integer, minimum: 0}
+        currency: {const: USD}
+        dueAt: {type: string, format: date-time}
+        createdAt: {type: string, format: date-time}
+        status: {const: demo_recorded}
+        demo: {const: true}
     Quote:
       type: object
       required: [id, sku, quantity, totalCents, currency, expiresAt]

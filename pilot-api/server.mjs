@@ -9,13 +9,17 @@ const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
 
 function requireAccess(actor, permission) {
   if (!actor) throw new PilotError(401, 'unauthorized', 'A valid bearer token is required.');
+  const session = actor.kind === 'session';
+  const purchaser = session && ['buyer', 'renter'].includes(actor.role);
   const allowed = {
-    'catalog:read': actor.kind === 'session' || actor.scopes.includes('catalog:read'),
-    'quotes:write': actor.role === 'buyer' || actor.scopes.includes('quotes:write'),
-    'orders:write': actor.role === 'buyer' || actor.scopes.includes('orders:write'),
-    'orders:read': actor.kind === 'session' || actor.scopes.includes('orders:read'),
-    buyer: actor.kind === 'session' && actor.role === 'buyer',
-    operator: actor.kind === 'session' && actor.role === 'operator',
+    'catalog:read': session || actor.scopes.includes('catalog:read'),
+    'quotes:write': purchaser || actor.scopes.includes('quotes:write'),
+    'orders:write': purchaser || actor.scopes.includes('orders:write'),
+    // Host and partner sessions are members without purchasing rights, so they cannot read an organization's orders.
+    'orders:read': session ? !['host', 'partner'].includes(actor.role) : actor.scopes.includes('orders:read'),
+    buyer: session && ['buyer', 'renter'].includes(actor.role),
+    operator: session && ['operator', 'staff'].includes(actor.role),
+    session,
   };
   if (!allowed[permission]) throw new PilotError(403, 'forbidden', 'This action requires a different role or scope.');
   return actor;
@@ -155,6 +159,51 @@ export function createPilotHandler({ store, origins = DEFAULT_ORIGINS }) {
         access('operator');
         return send(200, { events: store.auditEvents() });
       }
+      // Membership demo. Role and ownership rules live in the store; API keys never reach these routes.
+      if (method === 'GET' && path === '/api/v1/membership/terms') return send(200, { terms: store.membershipTerms() });
+      if (path === '/api/v1/members') {
+        if (method === 'GET') return send(200, { member: store.member(access('session')) });
+        if (method === 'POST') {
+          const { displayName } = await readJson(request);
+          const { member, created } = store.registerMember(access('session'), displayName);
+          return send(created ? 201 : 200, { member });
+        }
+      }
+      if (method === 'GET' && path === '/api/pilot/members') return send(200, { members: store.members(access('operator')) });
+      const verifyPath = /^\/api\/pilot\/members\/([\w-]+)\/verify$/.exec(path);
+      if (method === 'POST' && verifyPath) {
+        const { tier } = await readJson(request);
+        return send(200, { member: store.verifyMember(access('operator'), verifyPath[1], tier) });
+      }
+      if (path === '/api/v1/listings') {
+        if (method === 'GET') return send(200, { demo: true, listings: store.listings(access('session')) });
+        if (method === 'POST') return send(201, { listing: store.createListing(access('session'), await readJson(request)) });
+      }
+      const listingReviewPath = /^\/api\/pilot\/listings\/([\w-]+)\/review$/.exec(path);
+      if (method === 'POST' && listingReviewPath) {
+        const { decision } = await readJson(request);
+        return send(200, { listing: store.reviewListing(access('operator'), listingReviewPath[1], decision) });
+      }
+      if (path === '/api/v1/bookings') {
+        if (method === 'GET') return send(200, { demo: true, bookings: store.bookings(access('session')) });
+        if (method === 'POST') return send(201, { booking: store.createBooking(access('session'), await readJson(request)) });
+      }
+      const bookingAction = /^\/api\/v1\/bookings\/([\w-]+)\/(accept|pay|cancel)$/.exec(path);
+      if (method === 'POST' && bookingAction) {
+        return send(200, { booking: store.changeBooking(access('session'), bookingAction[1], bookingAction[2]) });
+      }
+      const bookingReviews = /^\/api\/v1\/bookings\/([\w-]+)\/reviews$/.exec(path);
+      if (method === 'POST' && bookingReviews) {
+        return send(201, { booking: store.createReview(access('session'), bookingReviews[1], await readJson(request)) });
+      }
+      const deliverPath = /^\/api\/pilot\/bookings\/([\w-]+)\/deliver$/.exec(path);
+      if (method === 'POST' && deliverPath) {
+        const staff = access('operator');
+        // A partner is optional, so this action also accepts a request without a body.
+        const body = request.headers['content-type'] ? await readJson(request) : {};
+        return send(200, { booking: store.changeBooking(staff, deliverPath[1], 'deliver', body) });
+      }
+      if (method === 'GET' && path === '/api/v1/settlements') return send(200, { demo: true, settlements: store.settlements(access('session')) });
       throw new PilotError(404, 'not_found', 'Resource not found.');
     } catch (error) {
       if (response.destroyed) return;

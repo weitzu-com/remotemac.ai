@@ -1,6 +1,8 @@
 # remotemac.ai
 
-Marketing site for dedicated US Apple Silicon Mac mini rental, operated by remotemac.ai.
+Marketing site for dedicated Apple Silicon Mac mini rental, operated by remotemac.ai.
+It lists six planned regions (US, South Korea, Malaysia, Singapore, Vietnam, UAE) and
+a membership page for hosts, renters, staff, and partners.
 
 ## Local
 
