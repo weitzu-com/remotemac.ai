@@ -2,6 +2,8 @@
 
 The public build is a static enterprise enquiry site. The local pilot connects that site to a separate Node.js API with simulated inventory, organizations, payments and handoffs.
 
+The separate [enterprise ordering service](../orders-api/README.md) uses Cloudflare Access, D1 and Stripe Checkout. That release runs in a dedicated staging environment. This page documents the original loopback pilot and the production acceptance gates.
+
 ## Run the local pilot
 
 Use Node.js 22.13 or later. From the source directory, install dependencies with `npm ci`. Run these in separate terminals:
